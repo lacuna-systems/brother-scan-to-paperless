@@ -393,6 +393,13 @@ pages in a multi-page job are assembled in scanner order and delivered as one
 document. Select **File** only once; the scanner, rather than repeated button
 events, controls when another page belongs to the current document.
 
+`tiff2pdf` embeds pages uncompressed by default, so a 300 dpi colour page is
+about 25 MB. For document scanning, a combination such as `FORMAT=pdf`,
+`MODE=True Gray`, `PDF_JPEG_QUALITY=85` and, on duplex feeders,
+`SOURCE=ADF_DUPLEX` with `SKIP_BLANK_PAGE=true` keeps files small. Run
+`scanimage -d "brother5:net1;dev0" -A` inside the container to list the modes
+and sources your backend offers.
+
 ## Configuration
 
 Native configuration is read from
@@ -421,7 +428,10 @@ override JSON values, and supported command-line flags override both.
 | `scan_timeout` | `SCAN_TIMEOUT` | `120` seconds for the complete scan job |
 | `display_name` | `DISPLAY_NAME` | `Paperless` |
 | `log_file` | `LOG_FILE` | host log path; empty in Docker |
-| `source` | `SOURCE` | `FB`; `ADF` scans the feeder, `auto` scans the feeder if it has paper and otherwise the flatbed |
+| `source` | `SOURCE` | `FB`; `ADF` scans the feeder, `ADF_DUPLEX` scans both sides in the feeder (falls back to simplex if the backend has no duplex source), `auto` scans the feeder if it has paper and otherwise the flatbed |
+| `mode` | `MODE` | backend default; colour mode as listed by `scanimage -A`, e.g. `True Gray` or `Black & White` |
+| `skip_blank_page` | `SKIP_BLANK_PAGE` | `false`; passes `--SkipBlankPage=yes` (brscan5) |
+| `pdf_jpeg_quality` | `PDF_JPEG_QUALITY` | `0` (uncompressed); with `FORMAT=pdf`, JPEG quality 1-100 for the embedded pages |
 | `size` | `PAPER_SIZE` | reserved; currently not applied |
 
 `PAPERLESS_API_TOKEN_FILE` is an environment-only alternative to

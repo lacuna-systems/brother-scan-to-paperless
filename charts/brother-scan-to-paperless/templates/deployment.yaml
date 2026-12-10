@@ -105,6 +105,16 @@ spec:
               value: {{ .Values.scanner.resolution | quote }}
             - name: FORMAT
               value: {{ .Values.scanner.format | quote }}
+            - name: SOURCE
+              value: {{ .Values.scanner.source | quote }}
+            {{- with .Values.scanner.mode }}
+            - name: MODE
+              value: {{ . | quote }}
+            {{- end }}
+            - name: SKIP_BLANK_PAGE
+              value: {{ .Values.scanner.skipBlankPage | toString | quote }}
+            - name: PDF_JPEG_QUALITY
+              value: {{ .Values.scanner.pdfJpegQuality | quote }}
             - name: REGISTER_INTERVAL
               value: {{ .Values.scanner.registerInterval | quote }}
             - name: SCAN_TIMEOUT
