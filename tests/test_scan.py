@@ -1003,7 +1003,6 @@ class ScanSourceTests(ScanTests):
             )
 
 
-class ScanOptionTests(ScanTests):
     def run_scan_command(self, config):
         commands = []
 
