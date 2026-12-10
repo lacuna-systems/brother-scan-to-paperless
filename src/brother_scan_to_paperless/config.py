@@ -33,6 +33,9 @@ DEFAULT_CONFIG = {
     "source": "FB",
     "size": "A4",
     "format": "tiff",
+    "mode": "",
+    "skip_blank_page": False,
+    "pdf_jpeg_quality": 0,
     "register_interval": 300,
     "scan_timeout": 120,
     "display_name": "Paperless",
@@ -59,6 +62,9 @@ ENV_CONFIG = [
     ("SOURCE", "source"),
     ("PAPER_SIZE", "size"),
     ("FORMAT", "format"),
+    ("MODE", "mode"),
+    ("SKIP_BLANK_PAGE", "skip_blank_page"),
+    ("PDF_JPEG_QUALITY", "pdf_jpeg_quality"),
     ("REGISTRATION_INTERVAL", "register_interval"),
     ("REGISTER_INTERVAL", "register_interval"),
     ("SCAN_TIMEOUT", "scan_timeout"),
@@ -73,9 +79,10 @@ INTEGER_CONFIG_FIELDS = {
     "register_interval",
     "scan_timeout",
     "paperless_api_timeout",
+    "pdf_jpeg_quality",
 }
 
-BOOLEAN_CONFIG_FIELDS = {"paperless_allow_insecure_http"}
+BOOLEAN_CONFIG_FIELDS = {"paperless_allow_insecure_http", "skip_blank_page"}
 
 INTEGER_LIST_CONFIG_FIELDS = {"paperless_tags"}
 
@@ -165,6 +172,11 @@ def validate_config(config: dict) -> list[str]:
         errors.append("paperless_tags must be a list of positive tag IDs")
     elif paperless_tags and delivery_mode != "api":
         errors.append("paperless_tags requires api delivery mode")
+    jpeg_quality = config.get("pdf_jpeg_quality", 0)
+    if type(jpeg_quality) is not int or not 0 <= jpeg_quality <= 100:
+        errors.append("pdf_jpeg_quality must be between 0 and 100")
+    if type(config.get("skip_blank_page", False)) is not bool:
+        errors.append("skip_blank_page must be true or false")
     if delivery_mode == "api":
         paperless_url = config.get("paperless_url", "")
         parsed_url = None

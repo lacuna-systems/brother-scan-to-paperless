@@ -160,28 +160,50 @@ def _scan_sources(config: dict) -> list[str]:
 
 
 def _pick_source(sources: list[str], wanted: str) -> str | None:
-    """Map FB/ADF to the backend's own name, e.g. "FlatBed" or "ADF"."""
-    for source in sources:
-        name = source.lower()
-        if wanted == "ADF" and ("adf" in name or "feeder" in name):
+    """Map FB/ADF/ADF_DUPLEX to the backend's own name.
+
+    Brother backends list simplex and duplex feeder variants, e.g.
+    "Automatic Document Feeder(left aligned)" and
+    "Automatic Document Feeder(left aligned,Duplex)". ADF prefers a simplex
+    feeder and ADF_DUPLEX a duplex feeder; each falls back to any feeder.
+    """
+    if wanted == "FB":
+        return next((s for s in sources if "flat" in s.lower()), None)
+    feeders = [
+        s for s in sources if "adf" in s.lower() or "feeder" in s.lower()
+    ]
+    want_duplex = wanted == "ADF_DUPLEX"
+    for source in feeders:
+        if ("duplex" in source.lower()) == want_duplex:
             return source
-        if wanted == "FB" and "flat" in name:
-            return source
-    return None
+    return feeders[0] if feeders else None
 
 
 def _scan_plan(config: dict) -> list[str | None]:
     """Return the --source values to try in order.
 
-    FB keeps the scanner's default source. ADF uses the feeder, and auto tries
-    the feeder first and falls back to the flatbed when the feeder is empty.
+    FB keeps the scanner's default source. ADF uses the feeder, ADF_DUPLEX the
+    duplex feeder, and auto tries the feeder first and falls back to the
+    flatbed when the feeder is empty.
     """
     wanted = str(config.get("source", "FB")).strip().upper()
-    if wanted not in ("ADF", "AUTO"):
+    if wanted not in ("ADF", "ADF_DUPLEX", "AUTO"):
         return [None]
 
     sources = _scan_sources(config)
-    feeder = _pick_source(sources, "ADF")
+    feeder = _pick_source(
+        sources, "ADF_DUPLEX" if wanted == "ADF_DUPLEX" else "ADF"
+    )
+    if (
+        wanted == "ADF_DUPLEX"
+        and feeder is not None
+        and "duplex" not in feeder.lower()
+    ):
+        log(
+            f"No duplex feeder source found (sources: {sources}); "
+            "using simplex feeder",
+            config.get("log_file"),
+        )
     flatbed = _pick_source(sources, "FB")
     if feeder is None:
         log(
@@ -189,7 +211,7 @@ def _scan_plan(config: dict) -> list[str | None]:
             config.get("log_file"),
         )
         return [flatbed]
-    if wanted == "ADF":
+    if wanted in ("ADF", "ADF_DUPLEX"):
         return [feeder]
     return [feeder, flatbed]
 
@@ -217,6 +239,10 @@ def _capture_pages(
     ]
     if source:
         command.append(f"--source={source}")
+    if config.get("mode"):
+        command.append(f"--mode={config['mode']}")
+    if config.get("skip_blank_page"):
+        command.append("--SkipBlankPage=yes")
     command.append(f"--batch={page_pattern}")
     if page_limit is not None:
         command.append(f"--batch-count={page_limit}")
@@ -376,6 +402,21 @@ def _assemble_tiff(config: dict, pages: list[str], scanfile: str) -> bool:
     )
 
 
+def _tiff2pdf_command(
+    config: dict, scanfile: str, source_path: str
+) -> list[str]:
+    """Build the tiff2pdf call.
+
+    tiff2pdf embeds pages uncompressed by default, which makes a 300 dpi
+    colour page about 25 MB. pdf_jpeg_quality 1-100 enables JPEG compression.
+    """
+    command = ["tiff2pdf"]
+    quality = config.get("pdf_jpeg_quality") or 0
+    if 0 < quality <= 100:
+        command += ["-j", "-q", str(quality)]
+    return command + ["-o", scanfile, source_path]
+
+
 def _assemble_pdf(config: dict, pages: list[str], scanfile: str) -> bool:
     source_path = pages[0]
     merged_source = f"{scanfile}.source.tiff"
@@ -391,7 +432,7 @@ def _assemble_pdf(config: dict, pages: list[str], scanfile: str) -> bool:
     try:
         return _run_document_tool(
             config,
-            ["tiff2pdf", "-o", scanfile, source_path],
+            _tiff2pdf_command(config, scanfile, source_path),
             scanfile,
         )
     finally:

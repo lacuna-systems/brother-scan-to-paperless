@@ -41,6 +41,16 @@ scanner:
   resolution: 300
   # scanimage output format; pdf and tiff keep multi-page scans together.
   format: pdf
+  # Scan source: FB, ADF, ADF_DUPLEX (two-sided feeder) or auto.
+  source: FB
+  # Backend colour mode as listed by `scanimage -A`, e.g. "True Gray". Empty
+  # keeps the backend default.
+  mode: ""
+  # Drop blank pages (brscan5 --SkipBlankPage).
+  skipBlankPage: false
+  # format: pdf only. JPEG quality 1-100 for embedded pages; 0 stores pages
+  # uncompressed (about 25 MB per 300 dpi colour page).
+  pdfJpegQuality: 0
   # Seconds between scan-profile re-registrations.
   registerInterval: 300
   # Seconds allowed for one complete scan job.

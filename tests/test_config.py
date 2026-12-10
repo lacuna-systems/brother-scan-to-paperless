@@ -61,6 +61,32 @@ class ConfigTests(unittest.TestCase):
         self.assertEqual(config["paperless_api_timeout"], 45)
         self.assertTrue(config["paperless_allow_insecure_http"])
 
+    @mock.patch.dict(
+        os.environ,
+        {
+            "SOURCE": "ADF_DUPLEX",
+            "MODE": "True Gray",
+            "SKIP_BLANK_PAGE": "true",
+            "PDF_JPEG_QUALITY": "85",
+        },
+        clear=True,
+    )
+    def test_environment_configures_scan_options(self):
+        config = config_module.load_config("/does-not-exist")
+
+        self.assertEqual(config["source"], "ADF_DUPLEX")
+        self.assertEqual(config["mode"], "True Gray")
+        self.assertIs(config["skip_blank_page"], True)
+        self.assertEqual(config["pdf_jpeg_quality"], 85)
+
+    @mock.patch.dict(os.environ, {}, clear=True)
+    def test_scan_option_defaults_keep_previous_behaviour(self):
+        config = config_module.load_config("/does-not-exist")
+
+        self.assertEqual(config["mode"], "")
+        self.assertIs(config["skip_blank_page"], False)
+        self.assertEqual(config["pdf_jpeg_quality"], 0)
+
     @mock.patch.dict(os.environ, {"PAPERLESS_TAGS": " 3, 14 ,,7 "}, clear=True)
     def test_environment_parses_paperless_tag_ids(self):
         config = config_module.load_config("/does-not-exist")

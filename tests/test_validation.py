@@ -133,6 +133,32 @@ class ConfigValidationTests(unittest.TestCase):
                         config_module.validate_config(config), expected
                     )
 
+    def test_validate_config_checks_scan_options(self):
+        quality_error = "pdf_jpeg_quality must be between 0 and 100"
+        blank_error = "skip_blank_page must be true or false"
+        cases = {
+            "defaults": ({}, []),
+            "valid": ({"pdf_jpeg_quality": 85, "skip_blank_page": True}, []),
+            "quality too high": ({"pdf_jpeg_quality": 101}, [quality_error]),
+            "quality negative": ({"pdf_jpeg_quality": -1}, [quality_error]),
+            "quality string": ({"pdf_jpeg_quality": "85"}, [quality_error]),
+            "blank not bool": ({"skip_blank_page": "yes"}, [blank_error]),
+        }
+
+        with tempfile.TemporaryDirectory() as consume_dir:
+            for name, (options, expected) in cases.items():
+                with self.subTest(name=name):
+                    config = {
+                        "driver_version": "5",
+                        "printer_ip": "192.0.2.10",
+                        "host_ip": "192.0.2.20",
+                        "consume_dir": consume_dir,
+                        **options,
+                    }
+                    self.assertEqual(
+                        config_module.validate_config(config), expected
+                    )
+
     def test_validate_config_rejects_paperless_tags_in_consume_mode(self):
         with tempfile.TemporaryDirectory() as consume_dir:
             errors = config_module.validate_config(

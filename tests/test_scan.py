@@ -758,6 +758,15 @@ class ScanTests(unittest.TestCase):
             )
 
 
+BRSCAN5_DUPLEX_OPTIONS = (
+    "Options specific to device `brother5:net1;dev0':\n"
+    "    --source Automatic Document Feeder(left aligned)"
+    "|Automatic Document Feeder(center aligned)"
+    "|Automatic Document Feeder(left aligned,Duplex)"
+    "|Automatic Document Feeder(center aligned,Duplex)"
+    "|Card Slot|Card Slot(Duplex)"
+    " [Automatic Document Feeder(left aligned)]\n"
+)
 BRSCAN_OPTIONS = (
     "Options specific to device `brother4:net1;dev0':\n"
     "    --source FlatBed|Automatic Document Feeder(left aligned)"
@@ -934,3 +943,131 @@ class ScanSourceTests(ScanTests):
                 "No feeder source found (sources: ['Flatbed']); using flatbed",
                 None,
             )
+
+    def test_pick_source_distinguishes_simplex_and_duplex_feeders(self):
+        sources = BRSCAN5_DUPLEX_OPTIONS.split("--source ")[1]
+        sources = sources.split(" [")[0].split("|")
+        pick = scanner_module._pick_source
+
+        self.assertEqual(
+            pick(sources, "ADF"),
+            "Automatic Document Feeder(left aligned)",
+        )
+        self.assertEqual(
+            pick(sources, "ADF_DUPLEX"),
+            "Automatic Document Feeder(left aligned,Duplex)",
+        )
+        self.assertIsNone(pick(sources, "FB"))
+        self.assertEqual(pick(["Flatbed", "ADF Duplex"], "ADF"), "ADF Duplex")
+        self.assertIsNone(pick(["Flatbed"], "ADF_DUPLEX"))
+
+    def test_duplex_source_scans_duplex_feeder(self):
+        with tempfile.TemporaryDirectory() as consume_dir:
+            config = scan_config(consume_dir)
+            config["source"] = "adf_duplex"
+
+            success, sources, _ = self.run_sources(
+                config,
+                BRSCAN5_DUPLEX_OPTIONS,
+                [(0, [b"front"])],
+            )
+
+            self.assertTrue(success)
+            self.assertEqual(
+                sources,
+                ["--source=Automatic Document Feeder(left aligned,Duplex)"],
+            )
+
+    def test_duplex_source_falls_back_to_simplex_feeder(self):
+        with tempfile.TemporaryDirectory() as consume_dir:
+            config = scan_config(consume_dir)
+            config["source"] = "ADF_DUPLEX"
+
+            success, sources, log = self.run_sources(
+                config,
+                BRSCAN_OPTIONS,
+                [(0, [b"page"])],
+            )
+
+            self.assertTrue(success)
+            self.assertEqual(
+                sources,
+                ["--source=Automatic Document Feeder(left aligned)"],
+            )
+            log.assert_any_call(
+                "No duplex feeder source found (sources: ['FlatBed', "
+                "'Automatic Document Feeder(left aligned)', "
+                "'Automatic Document Feeder(centrally aligned)']); "
+                "using simplex feeder",
+                None,
+            )
+
+
+    def run_scan_command(self, config):
+        commands = []
+
+        def run_command(command, **options):
+            commands.append(command)
+            if command[0] == "scanimage":
+                write_batch_pages(command, options, b"page")
+            return SimpleNamespace(returncode=0, stderr="")
+
+        datetime_patch, uuid_patch, log_patch = self.scan_patches()
+        with (
+            datetime_patch,
+            uuid_patch,
+            log_patch,
+            mock.patch.object(
+                scanner_module.subprocess,
+                "run",
+                side_effect=run_command,
+            ),
+        ):
+            self.assertTrue(scanner_module.do_scan(config))
+        return commands[0]
+
+    def test_mode_and_blank_page_skipping_are_passed_to_scanimage(self):
+        with tempfile.TemporaryDirectory() as consume_dir:
+            config = scan_config(consume_dir)
+            config["mode"] = "True Gray"
+            config["skip_blank_page"] = True
+
+            command = self.run_scan_command(config)
+
+            self.assertIn("--mode=True Gray", command)
+            self.assertIn("--SkipBlankPage=yes", command)
+            self.assertLess(
+                command.index("--SkipBlankPage=yes"),
+                next(
+                    i for i, arg in enumerate(command)
+                    if arg.startswith("--batch=")
+                ),
+            )
+
+    def test_unset_mode_and_blank_page_skipping_add_no_arguments(self):
+        with tempfile.TemporaryDirectory() as consume_dir:
+            command = self.run_scan_command(scan_config(consume_dir))
+
+            self.assertFalse(
+                any(
+                    arg.startswith(("--mode", "--SkipBlankPage"))
+                    for arg in command
+                )
+            )
+
+    def test_tiff2pdf_jpeg_compression(self):
+        build = scanner_module._tiff2pdf_command
+        cases = {
+            "unset": ({}, ["tiff2pdf", "-o", "out.pdf", "in.tiff"]),
+            "zero": (
+                {"pdf_jpeg_quality": 0},
+                ["tiff2pdf", "-o", "out.pdf", "in.tiff"],
+            ),
+            "quality": (
+                {"pdf_jpeg_quality": 85},
+                ["tiff2pdf", "-j", "-q", "85", "-o", "out.pdf", "in.tiff"],
+            ),
+        }
+        for name, (config, expected) in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(build(config, "out.pdf", "in.tiff"), expected)
